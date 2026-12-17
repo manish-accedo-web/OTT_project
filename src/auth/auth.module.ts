@@ -6,6 +6,7 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 
 import { User, UserSchema } from './schemas/user.schema/user.schema.js';
+import { JwtModule } from '@nestjs/jwt';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { User, UserSchema } from './schemas/user.schema/user.schema.js';
         schema: UserSchema,
       },
     ]),
+    JwtModule.register({})
   ],
   controllers: [AuthController],
   providers: [AuthService],
