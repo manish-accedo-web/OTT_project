@@ -292,5 +292,62 @@ export class AuthService {
       expiresIn: ACCESS_TTL,
     };
   }
+  //logout
+  async logout(refreshTokenDto: RefreshTokenDto) {
+  const { refreshToken } = refreshTokenDto;
 
+  const refreshSecret =
+    this.configService.getOrThrow<string>(
+      'JWT_REFRESH_SECRET',
+    );
+
+  let payload: {
+    sub: string;
+    jti: string;
+    typ: string;
+  };
+
+  // Verify refresh token
+  try {
+    payload = await this.jwtService.verifyAsync(
+      refreshToken,
+      {
+        secret: refreshSecret,
+        algorithms: ['HS256'],
+      },
+    );
+  } catch {
+    throw new UnauthorizedException(
+      'Invalid or expired refresh token',
+    );
+  }
+
+  // Validate token payload
+  if (
+    !payload.sub ||
+    !payload.jti ||
+    payload.typ !== 'refresh'
+  ) {
+    throw new UnauthorizedException(
+      'Invalid refresh token payload',
+    );
+  }
+
+  // Generate SHA256 hash of the supplied token
+  const tokenHash = createHash('sha256')
+    .update(refreshToken)
+    .digest('hex');
+
+  const sessionKey = `refresh:${payload.jti}`;
+
+  // Atomically revoke the matching Redis session
+  await this.redisService.revokeSession(
+    sessionKey,
+    tokenHash,
+  );
+
+  return {
+    message: 'Logged out successfully',
+  };
+}
 }
