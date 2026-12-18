@@ -17,6 +17,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { RedisService } from '../redis/redis.service.js';
 import { createHash } from 'crypto';
+import { RefreshTokenDto } from './dto/refresh-token.dto/refresh-token.dto.js';
 
 @Injectable()
 export class AuthService {
@@ -162,4 +163,134 @@ export class AuthService {
       },
     };
   }
+
+
+  //refresh token
+
+  async refresh(refreshTokenDto: RefreshTokenDto) {
+    const { refreshToken } = refreshTokenDto;
+
+    const refreshSecret =
+      this.configService.getOrThrow<string>(
+        'JWT_REFRESH_SECRET',
+      );
+
+    const ACCESS_TTL = 900;
+    const REFRESH_TTL = 604800;
+
+    // 1. Verify refresh token signature and expiration
+    let payload: {
+      sub: string;
+      jti: string;
+      typ: string;
+    };
+
+    try {
+      payload = await this.jwtService.verifyAsync(
+        refreshToken,
+        {
+          secret: refreshSecret,
+          algorithms: ['HS256'],
+        },
+      );
+    } catch {
+      throw new UnauthorizedException(
+        'Invalid or expired refresh token',
+      );
+    }
+
+    // 2. Validate required JWT claims
+    if (
+      !payload.sub ||
+      !payload.jti ||
+      payload.typ !== 'refresh'
+    ) {
+      throw new UnauthorizedException(
+        'Invalid refresh token payload',
+      );
+    }
+
+    // 3. Calculate hash of supplied refresh token
+    const oldHash = createHash('sha256')
+      .update(refreshToken)
+      .digest('hex');
+
+    const oldKey = `refresh:${payload.jti}`;
+
+    // 4. Verify that the user still exists
+    const user = await this.userModel
+      .findById(payload.sub)
+      .exec();
+
+    if (!user) {
+      throw new UnauthorizedException(
+        'User no longer exists',
+      );
+    }
+
+    // 5. Generate a new session ID
+    const newSessionId = randomUUID();
+
+    // 6. Generate new access token
+    const accessToken = await this.jwtService.signAsync(
+      {
+        sub: user._id.toString(),
+        email: user.email,
+        subscriptionTier: user.subscriptionTier,
+        typ: 'access',
+      },
+      {
+        secret: this.configService.getOrThrow<string>(
+          'JWT_ACCESS_SECRET',
+        ),
+        expiresIn: ACCESS_TTL,
+        algorithm: 'HS256',
+      },
+    );
+
+    // 7. Generate new refresh token
+    const newRefreshToken =
+      await this.jwtService.signAsync(
+        {
+          sub: user._id.toString(),
+          jti: newSessionId,
+          typ: 'refresh',
+        },
+        {
+          secret: refreshSecret,
+          expiresIn: REFRESH_TTL,
+          algorithm: 'HS256',
+        },
+      );
+
+    // 8. Hash the new refresh token
+    const newHash = createHash('sha256')
+      .update(newRefreshToken)
+      .digest('hex');
+
+    // 9. Atomically rotate the Redis session
+    const rotated = await this.redisService.rotateSession(
+      oldKey,
+      oldHash,
+      `refresh:${newSessionId}`,
+      newHash,
+      REFRESH_TTL,
+    );
+
+    if (!rotated) {
+      throw new UnauthorizedException(
+        'Refresh token has already been used or revoked',
+      );
+    }
+
+    // 10. Return new token pair
+    return {
+      message: 'Token refreshed successfully',
+      accessToken,
+      refreshToken: newRefreshToken,
+      tokenType: 'Bearer',
+      expiresIn: ACCESS_TTL,
+    };
+  }
+
 }

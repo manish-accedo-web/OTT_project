@@ -41,4 +41,47 @@ export class RedisService implements OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     await this.client.quit();
   }
+
+  //atomic operation to rotate session keys
+
+  async rotateSession(
+    oldKey: string,
+    oldHash: string,
+    newKey: string,
+    newHash: string,
+    ttl: number,
+  ): Promise<boolean> {
+    const script = `
+      local currentHash = redis.call('GET', KEYS[1])
+
+      if not currentHash or currentHash ~= ARGV[1] then
+        return 0
+      end
+
+      redis.call('DEL', KEYS[1])
+
+      redis.call(
+        'SET',
+        KEYS[2],
+        ARGV[2],
+        'EX',
+        ARGV[3]
+      )
+
+      return 1
+    `;
+
+    const result = await this.client.eval(
+      script,
+      2,
+      oldKey,
+      newKey,
+      oldHash,
+      newHash,
+      ttl.toString(),
+    );
+
+    return result === 1;
+  }
+
 }

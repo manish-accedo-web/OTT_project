@@ -8,6 +8,7 @@ import {
 import { AuthService } from './auth.service.js';
 import { SignupDto } from './dto/signup.dto/signup.dto.js';
 import { LoginDto } from './dto/login.dto/login.dto.js';
+import { RefreshTokenDto } from './dto/refresh-token.dto/refresh-token.dto.js';
 
 @Controller('api/v1/auth')
 export class AuthController {
@@ -24,4 +25,13 @@ export class AuthController {
   async login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);
   }
+
+
+  @Post('refresh')
+  async refresh(
+    @Body() refreshTokenDto: RefreshTokenDto,
+  ) {
+    return this.authService.refresh(refreshTokenDto);
+  }
+
 }
