@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ConfigModule } from '@nestjs/config';
 import { RedisModule } from './redis/redis.module.js';
+import { WatchProgressModule } from './watch-progress/watch-progress.module.js';
 
 @Module({
   imports: [
@@ -14,7 +15,8 @@ import { RedisModule } from './redis/redis.module.js';
     }),
     AuthModule,
     MongooseModule.forRoot(process.env.MONGODB_URI as string, {}),
-    RedisModule
+    RedisModule,
+    WatchProgressModule
   ],
   controllers: [AppController],
   providers: [AppService],
