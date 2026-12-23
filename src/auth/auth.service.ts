@@ -18,6 +18,7 @@ import { ConfigService } from '@nestjs/config';
 import { RedisService } from '../redis/redis.service.js';
 import { createHash } from 'crypto';
 import { RefreshTokenDto } from './dto/refresh-token.dto/refresh-token.dto.js';
+import { ACCESS_TTL, REFRESH_TTL } from './guards/access-token/access-token.guard.ts';
 
 @Injectable()
 export class AuthService {
@@ -119,7 +120,7 @@ export class AuthService {
         secret: this.configService.getOrThrow<string>(
           'JWT_ACCESS_SECRET',
         ),
-        expiresIn: 900,
+        expiresIn: ACCESS_TTL,
       },
     );
 
@@ -143,7 +144,7 @@ export class AuthService {
     await this.redisService.set(
       `refresh:${sessionId}`,
       refreshTokenHash,
-      604800,
+      REFRESH_TTL,
     );
 
     // 9. Return authentication response
@@ -154,7 +155,7 @@ export class AuthService {
       refreshToken,
 
       tokenType: 'Bearer',
-      expiresIn: 900,
+      expiresIn: ACCESS_TTL,
 
       user: {
         id: user._id.toString(),
@@ -174,9 +175,6 @@ export class AuthService {
       this.configService.getOrThrow<string>(
         'JWT_REFRESH_SECRET',
       );
-
-    const ACCESS_TTL = 900;
-    const REFRESH_TTL = 604800;
 
     // 1. Verify refresh token signature and expiration
     let payload: {

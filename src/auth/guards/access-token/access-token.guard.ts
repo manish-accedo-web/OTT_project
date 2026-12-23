@@ -9,7 +9,12 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
 import { SubscriptionTier } from '../../schemas/user.schema/user.schema.js';
-
+const ACCESS_TTL = process.env.JWT_ACCESS_EXPIRES_IN
+  ? parseInt(process.env.JWT_ACCESS_EXPIRES_IN, 10) * 60
+  : 900;
+const REFRESH_TTL = process.env.JWT_REFRESH_EXPIRES_IN
+  ? parseInt(process.env.JWT_REFRESH_EXPIRES_IN, 10) * 24 * 60 * 60
+  : 604800;
 interface AccessTokenPayload {
   sub: string;
   email: string;
@@ -94,3 +99,5 @@ export class AccessTokenGuard implements CanActivate {
     }
   }
 }
+
+export {ACCESS_TTL, REFRESH_TTL};
